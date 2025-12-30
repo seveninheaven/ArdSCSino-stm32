@@ -154,7 +154,7 @@ void onBusResetX1turbo(void);
 inline byte readIO(void)
 {
   // Port input data register
-  uint32_t ret = GPIOB->regs->IDR;
+  uint32_t ret = GPIOB->IDR;
   byte bret = (byte)(~(ret>>8));
 #if READ_PARITY_CHECK
   if((db_bsrr[bret]^ret)&1)
@@ -306,7 +306,8 @@ void setup()
 {
   // PA15 / PB3 / PB4 Cannot be used
   // JTAG Because it is used for debugging.
-  enableDebugPorts();
+  __HAL_RCC_AFIO_CLK_ENABLE();
+  __HAL_AFIO_REMAP_SWJ_ENABLE();
 
   // Setup BSRR table
   for (unsigned i = 0; i <= 255; i++) {
@@ -386,14 +387,12 @@ void setup()
 #endif
 
   // PIN initialization
-  gpio_mode(LED2, GPIO_OUTPUT_PP);
-  gpio_mode(LED, GPIO_OUTPUT_OD);
+  pinMode(LED2, GPIO_MODE_OUTPUT_PP);
+  pinMode(LED, GPIO_MODE_OUTPUT_OD);
 
   // Image Set Select Init
-  gpio_mode(IMAGE_SELECT1, GPIO_INPUT_PU);
-  gpio_mode(IMAGE_SELECT2, GPIO_INPUT_PU);
-  pinMode(IMAGE_SELECT1, INPUT);
-  pinMode(IMAGE_SELECT2, INPUT);
+  pinMode(IMAGE_SELECT1, INPUT_PULLUP);
+  pinMode(IMAGE_SELECT2, INPUT_PULLUP);
   int image_file_set = ((digitalRead(IMAGE_SELECT1) == LOW) ? 1 : 0) | ((digitalRead(IMAGE_SELECT2) == LOW) ? 2 : 0);
 
   LED_OFF();
@@ -435,16 +434,16 @@ void setup()
   TRANSCEIVER_IO_SET(vTR_TARGET,TR_INPUT);
 #else
   // Input port
-  gpio_mode(ATN, GPIO_INPUT_PU);
-  gpio_mode(BSY, GPIO_INPUT_PU);
-  gpio_mode(ACK, GPIO_INPUT_PU);
-  gpio_mode(RST, GPIO_INPUT_PU);
-  gpio_mode(SEL, GPIO_INPUT_PU);
+  pinMode(ATN, INPUT_PULLUP);
+  pinMode(BSY, INPUT_PULLUP);
+  pinMode(ACK, INPUT_PULLUP);
+  pinMode(RST, INPUT_PULLUP);
+  pinMode(SEL, INPUT_PULLUP);
   // Output port
-  gpio_mode(MSG, GPIO_OUTPUT_OD);
-  gpio_mode(CD,  GPIO_OUTPUT_OD);
-  gpio_mode(REQ, GPIO_OUTPUT_OD);
-  gpio_mode(IO,  GPIO_OUTPUT_OD);
+  pinMode(MSG, GPIO_MODE_OUTPUT_OD);
+  pinMode(CD,  GPIO_MODE_OUTPUT_OD);
+  pinMode(REQ, GPIO_MODE_OUTPUT_OD);
+  pinMode(IO,  GPIO_MODE_OUTPUT_OD);
   // Turn off the output port
   SCSI_TARGET_INACTIVE()
 #endif
@@ -637,7 +636,6 @@ void initFileLog(int success_mhz) {
   LOG_FILE.println("ArdSCSino <-> SD - https://github.com/ztto/ArdSCSino-stm32");
   LOG_FILE.print("VERSION: ");
   LOG_FILE.print(VERSION);
-  LOG_FILE.println(BUILD_TAGS);
   LOG_FILE.print("DEBUG:");
   LOG_FILE.print(DEBUG);
   LOG_FILE.print(" SDFAT_FILE_TYPE:");
@@ -708,7 +706,7 @@ void finalizeFileLog() {
 static void flashError(const unsigned error)
 {
   while(true) {
-    for(uint8_t i = 0; i < error; i++) {
+    for(u_int8_t i = 0; i < error; i++) {
       LED_ON();
       delay(250);
       LED_OFF();
@@ -754,9 +752,9 @@ void longjmpFromInterrupt(jmp_buf jmpb, int retval) {
  */
 void onBusReset(void)
 {
-  if(isHigh(gpio_read(RST))) {
+  if(isHigh(digitalRead(RST))) {
     delayMicroseconds(20);
-    if(isHigh(gpio_read(RST))) {
+    if(isHigh(digitalRead(RST))) {
   // BUS FREE is done in the main process
 //      gpio_mode(MSG, GPIO_OUTPUT_OD);
 //      gpio_mode(CD,  GPIO_OUTPUT_OD);
@@ -769,8 +767,7 @@ void onBusReset(void)
       if (m_resetJmp) {
         m_resetJmp = false;
         // Jumping out of the interrupt handler, so need to clear the interupt source.
-        uint8 exti = PIN_MAP[RST].gpio_bit;
-        EXTI_BASE->PR = (1U << exti);
+        EXTI->PR = PR_RST;
         longjmpFromInterrupt(m_resetJmpBuf, 1);
       } else {
         m_isBusReset = true;
@@ -792,8 +789,7 @@ void onBusResetX1turbo(void) {
   if (m_resetJmp) {
     m_resetJmp = false;
     // Jumping out of the interrupt handler, so need to clear the interupt source.
-    uint8 exti = PIN_MAP[RST].gpio_bit;
-    EXTI_BASE->PR = (1U << exti);
+    EXTI->PR = PR_RST;
     longjmpFromInterrupt(m_resetJmpBuf, 1);
   } else {
     m_isBusReset = true;
@@ -830,7 +826,7 @@ inline byte readHandshake(void)
 inline void writeHandshake(byte d)
 {
   // This has a 400ns bus settle delay built in. Not optimal for multi-byte transfers.
-  GPIOB->regs->BSRR = db_bsrr[d]; // setup DB,DBP (160ns)
+  GPIOB->BSRR = db_bsrr[d]; // setup DB,DBP (160ns)
 #ifdef XCVR
   TRANSCEIVER_IO_SET(vTR_DBP,TR_OUTPUT)
 #endif
@@ -843,7 +839,7 @@ inline void writeHandshake(byte d)
   //while(!SCSI_IN(vACK)) { if(m_isBusReset){ SCSI_DB_INPUT() return; }}
   while(!SCSI_IN(vACK));
   // ACK.Fall to REQ.Raise delay 500ns(typ.) (DTC-510B)
-  GPIOB->regs->BSRR = DBP(0xff);  // DB=0xFF , SCSI_OUT(vREQ,inactive)
+  GPIOB->BSRR = DBP(0xff);  // DB=0xFF , SCSI_OUT(vREQ,inactive)
   // REQ.Raise to DB hold time 0ns
   SCSI_DB_INPUT() // (150ns)
 #ifdef XCVR
@@ -878,8 +874,8 @@ void writeDataLoop(uint32_t blocksize, const byte* srcptr)
   register uint32_t bsrr_val;                       // BSRR value to output (DB, DBP, REQ = ACTIVE)
 
   register uint32_t req_bit = BITMASK(vREQ);
-  register gpio_reg_map *port_b = PBREG;
-  register volatile uint32_t *port_a_idr = &(GPIOA->regs->IDR);
+  register GPIO_TypeDef *port_b = PBREG;
+  register volatile uint32_t *port_a_idr = &(GPIOA->IDR);
 
   // Start the first bus cycle.
   FETCH_BSRR_DB();
@@ -973,8 +969,8 @@ void readDataLoop(uint32_t blockSize, byte* dstptr)
 #define WAIT_ACK_ACTIVE()   while((*port_a_idr>>(vACK&15)&1))
 #define WAIT_ACK_INACTIVE() while(!(*port_a_idr>>(vACK&15)&1))
   register uint32_t req_bit = BITMASK(vREQ);
-  register gpio_reg_map *port_b = PBREG;
-  register volatile uint32_t *port_a_idr = &(GPIOA->regs->IDR);
+  register GPIO_TypeDef *port_b = PBREG;
+  register volatile uint32_t *port_a_idr = &(GPIOA->IDR);
   REQ_ON();
   // Fastest alignment obtained by trial and error.
   // Wait loop is within an 8 byte prefetch buffer.
@@ -992,7 +988,7 @@ void readDataLoop(uint32_t blockSize, byte* dstptr)
     asm("nop");
   } while(dstptr<endptr);
   WAIT_ACK_ACTIVE();
-  uint32_t ret = GPIOB->regs->IDR;
+  uint32_t ret = GPIOB->IDR;
   REQ_OFF();
   *dstptr = ~(ret >> 8);
   WAIT_ACK_INACTIVE();
@@ -1096,7 +1092,7 @@ byte onReadCapacity(SCSI_DEVICE *dev, const byte *cdb)
 {
   LOGN("READ CAPACITY");
   uint32_t lastlba = dev->m_blockcount - 1; // Points to last LBA
-  uint8_t buf[8] = {
+  u_int8_t buf[8] = {
     lastlba >> 24,
     lastlba >> 16,
     lastlba >> 8,
@@ -1743,7 +1739,7 @@ void loop()
   SCSI_BSY_ACTIVE();     // Turn only BSY output ON, ACTIVE
 
   // Wait until SEL becomes inactive
-  while(isHigh(gpio_read(SEL))) {}
+  while(isHigh(digitalRead(SEL))) {}
   
   // Ask for a TARGET-ID to respond
   m_id = 31 - __builtin_clz(scsiid);
@@ -1756,7 +1752,7 @@ void loop()
   enableResetJmp();
 
   // In SCSI-2 this is mandatory, but in SCSI-1 it's optional 
-  if(isHigh(gpio_read(ATN))) {
+  if(isHigh(digitalRead(ATN))) {
     SCSI_PHASE_CHANGE(SCSI_PHASE_MESSAGEOUT);
     // Bus settle delay 400ns. Following code was measured at 350ns before REQ asserted. Added another 50ns. STM32F103.
     SCSI_PHASE_CHANGE(SCSI_PHASE_MESSAGEOUT);// 28ns delay STM32F103
@@ -1765,7 +1761,7 @@ void loop()
     int syncperiod = 50;
     int syncoffset = 0;
     int msc = 0;
-    while(isHigh(gpio_read(ATN)) && msc < 255) {
+    while(isHigh(digitalRead(ATN)) && msc < 255) {
       m_msb[msc++] = readHandshake();
     }
     for(int i = 0; i < msc; i++) {

@@ -52,9 +52,6 @@
 #define isHigh(XX) ((XX) == high)
 #define isLow(XX) ((XX) != high)
 
-#define gpio_mode(pin,val) gpio_set_mode(PIN_MAP[pin].gpio_device, PIN_MAP[pin].gpio_bit, val);
-#define gpio_write(pin,val) gpio_write_bit(PIN_MAP[pin].gpio_device, PIN_MAP[pin].gpio_bit, val)
-#define gpio_read(pin) gpio_read_bit(PIN_MAP[pin].gpio_device, PIN_MAP[pin].gpio_bit)
 
 //#define DB0       PB8     // SCSI:DB0
 //#define DB1       PB9     // SCSI:DB1
@@ -79,6 +76,8 @@
 #define LED       PC13     // LED
 #define LED2      PA0      // External LED
 
+#define PR_RST    EXTI_PR_PR15 // RST → PA15 → EXTI line 15
+
 // Image Set Selector
 #ifdef XCVR
 #define IMAGE_SELECT1   PC14
@@ -89,9 +88,9 @@
 #endif
 
 // GPIO register port
-#define PAREG GPIOA->regs
-#define PBREG GPIOB->regs
-#define PCREG GPIOC->regs
+#define PAREG GPIOA
+#define PBREG GPIOB
+#define PCREG GPIOC
 
 // LED control
 #define LED_ON()  PCREG->BSRR = 0b00100000000000000000000000000000; PAREG->BSRR = 0b00000000000000000000000000000001;
@@ -201,11 +200,11 @@
 
 
 // Turn on the output only for BSY
-#define SCSI_BSY_ACTIVE()      { gpio_mode(BSY, GPIO_OUTPUT_OD); SCSI_OUT(vBSY,  active) }
+#define SCSI_BSY_ACTIVE()      { pinMode(BSY, GPIO_MODE_OUTPUT_OD); SCSI_OUT(vBSY,  active) }
 // BSY,REQ,MSG,CD,IO Turn on the output (no change required for OD)
-#define SCSI_TARGET_ACTIVE()   { if (DB_MODE_OUT != 7) gpio_mode(REQ, GPIO_OUTPUT_PP); }
+#define SCSI_TARGET_ACTIVE()   { if (DB_MODE_OUT != 7) pinMode(REQ, GPIO_MODE_OUTPUT_PP); }
 // BSY,REQ,MSG,CD,IO Turn off output, BSY is the last input
-#define SCSI_TARGET_INACTIVE() { if (DB_MODE_OUT == 7) SCSI_OUT(vREQ,inactive) else { if (DB_MODE_IN == 8) gpio_mode(REQ, GPIO_INPUT_PU) else gpio_mode(REQ, GPIO_INPUT_FLOATING)} PBREG->BSRR = 0b000000000000000011101000; SCSI_OUT(vBSY,inactive); gpio_mode(BSY, GPIO_INPUT_PU); }
+#define SCSI_TARGET_INACTIVE() { if (DB_MODE_OUT == 7) SCSI_OUT(vREQ,inactive) else { if (DB_MODE_IN == 8) pinMode(REQ, INPUT_PULLUP); else pinMode(REQ, INPUT_FLOATING);} PBREG->BSRR = 0b000000000000000011101000; SCSI_OUT(vBSY,inactive); pinMode(BSY, INPUT_PULLUP); }
 
 #endif
 
@@ -253,7 +252,7 @@ uint32_t db_bsrr[256];
 //#undef PTY
 
 // #define GET_CDB6_LBA(x) ((x[2] & 01f) << 16) | (x[3] << 8) | x[4]
-#define READ_DATA_BUS() (byte)((~(uint32_t)GPIOB->regs->IDR)>>8)
+#define READ_DATA_BUS() (byte)((~(uint32_t)GPIOB->IDR)>>8)
 
 enum SCSI_DEVICE_TYPE
 {
