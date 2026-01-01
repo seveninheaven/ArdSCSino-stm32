@@ -387,8 +387,8 @@ void setup()
 #endif
 
   // PIN initialization
-  pinMode(LED2, GPIO_MODE_OUTPUT_PP);
-  pinMode(LED, GPIO_MODE_OUTPUT_OD);
+  pinMode(LED2, OUTPUT);
+  pinMode(LED, OUTPUT_OPEN_DRAIN );
 
   // Image Set Select Init
   pinMode(IMAGE_SELECT1, INPUT_PULLUP);
@@ -440,10 +440,10 @@ void setup()
   pinMode(RST, INPUT_PULLUP);
   pinMode(SEL, INPUT_PULLUP);
   // Output port
-  pinMode(MSG, GPIO_MODE_OUTPUT_OD);
-  pinMode(CD,  GPIO_MODE_OUTPUT_OD);
-  pinMode(REQ, GPIO_MODE_OUTPUT_OD);
-  pinMode(IO,  GPIO_MODE_OUTPUT_OD);
+  pinMode(MSG, OUTPUT_OPEN_DRAIN);
+  pinMode(CD,  OUTPUT_OPEN_DRAIN);
+  pinMode(REQ, OUTPUT_OPEN_DRAIN);
+  pinMode(IO,  OUTPUT_OPEN_DRAIN);
   // Turn off the output port
   SCSI_TARGET_INACTIVE()
 #endif
