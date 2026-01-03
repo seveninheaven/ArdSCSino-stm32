@@ -200,7 +200,7 @@
 
 
 // Turn on the output only for BSY
-#define SCSI_BSY_ACTIVE()      { pinMode(BSY, GPIO_MODE_OUTPUT_OD); SCSI_OUT(vBSY,  active) }
+#define SCSI_BSY_ACTIVE()      { pinMode(BSY, OUTPUT_OPEN_DRAIN); SCSI_OUT(vBSY,  active) }
 // BSY,REQ,MSG,CD,IO Turn on the output (no change required for OD)
 #define SCSI_TARGET_ACTIVE()   { if (DB_MODE_OUT != 7) pinMode(REQ, OUTPUT); }
 // BSY,REQ,MSG,CD,IO Turn off output, BSY is the last input
